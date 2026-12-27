@@ -32,6 +32,23 @@ profile. The APKs target Android 5.0 (API 21) or later and use `/sdcard/Inferno`
 Bundled provisioning fills in missing files and preserves existing files.
 Grant the test app storage access on the device before launching AWM.
 
+## Android 14 (32-bit) APK
+
+The `Release Android ARM32 APK` workflow builds the `armeabi-v7a` native
+library with NDK r27c, packages it with Android SDK 35, and runs the ARM32
+framebuffer smoke test under `qemu-arm`. Pushing a `v*` tag creates a GitHub
+release with the APK and its SHA-256 checksum; `workflow_dispatch` builds an
+artifact without publishing a release.
+
+The resulting `armeabi-v7a` APK has a minimum API level of 21 and can be
+installed on a 32-bit Android 14 device, but it does not target API 34: the
+package targets API 28 to preserve the app's existing `/sdcard/Inferno` storage
+behavior. The output is a revision-specific test package signed with a temporary
+build key, so subsequent builds are not in-place app updates. Raising the target
+SDK or producing updateable/Play Store releases requires separate
+storage-permission and signing-key work. A successful CI build verifies
+compilation and packaged ABI, not a physical Android 14 launch.
+
 ## Changes
 * `inferno-os` tree was replaced with the repo `Inferno-OS-bhgv`. use:
 ```

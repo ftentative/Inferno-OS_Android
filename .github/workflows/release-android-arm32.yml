@@ -1,0 +1,105 @@
+name: Release Android ARM32 APK
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-arm32-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out Android app
+        uses: actions/checkout@v4
+
+      - name: Check out Inferno core
+        uses: actions/checkout@v4
+        with:
+          repository: bhgv/Inferno-OS-bhgv
+          ref: 07d6fc8d2a71e7b91b2217dccfcdd835fcf0c30a
+          path: Inferno-OS-bhgv
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build qemu-user
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK and packaging SDK
+        run: |
+          printf 'y\n%.0s' {1..20} | sdkmanager --licenses >/dev/null
+          sdkmanager --install \
+            "ndk;27.2.12479018" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Set up Go for APK signing tools
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - name: Build pinned APK signing tools
+        run: |
+          export GOBIN="$RUNNER_TEMP/apksig-tools"
+          mkdir -p "$GOBIN"
+          go install github.com/agusibrahim/apksig-go/cmd/apksign@a0389a9d7f83032504713ac6052f85edfb52f64b
+          go install github.com/agusibrahim/apksig-go/cmd/apksigverify@a0389a9d7f83032504713ac6052f85edfb52f64b
+          echo "APK_SIGN_TOOLS=$GOBIN" >> "$GITHUB_ENV"
+
+      - name: Build classic Inferno host tools
+        run: |
+          mkdir -p "$RUNNER_TEMP/host-tools"
+          cd Inferno-OS-bhgv
+          CFLAGS='-O0 -g -fno-strict-aliasing' \
+            MKBOOTSTRAP_LIMBO=1 \
+            MKBOOTSTRAP_BINDIR="$RUNNER_TEMP/host-tools" \
+            sh makemk.sh
+          printf '#!/bin/sh\nexec date +%%s\n' > "$RUNNER_TEMP/host-tools/ndate"
+          chmod +x "$RUNNER_TEMP/host-tools/ndate"
+
+      - name: Build and verify Android 32-bit APK
+        run: |
+          tools/build-android-awm.sh \
+            armeabi-v7a \
+            "$GITHUB_WORKSPACE/Inferno-OS-bhgv" \
+            "$ANDROID_NDK_HOME" \
+            "$RUNNER_TEMP/host-tools" \
+            "$RUNNER_TEMP/inferno-arm32-build" \
+            --apk-sdk "$ANDROID_HOME" \
+            --apk-sign-tools "$APK_SIGN_TOOLS" \
+            --awm-runner qemu-arm
+
+      - name: Upload APK and build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: inferno-android-armeabi-v7a
+          path: |
+            ${{ runner.temp }}/inferno-arm32-build/Inferno-AWM-armeabi-v7a-test.apk
+            ${{ runner.temp }}/inferno-arm32-build/Inferno-AWM-armeabi-v7a-test.apk.sha256
+            ${{ runner.temp }}/inferno-arm32-build/result.json
+            ${{ runner.temp }}/inferno-arm32-build/logs/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Attach APK to the published GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            ${{ runner.temp }}/inferno-arm32-build/Inferno-AWM-armeabi-v7a-test.apk
+            ${{ runner.temp }}/inferno-arm32-build/Inferno-AWM-armeabi-v7a-test.apk.sha256
+          fail_on_unmatched_files: true
