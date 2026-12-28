@@ -36,9 +36,10 @@ Grant the test app storage access on the device before launching AWM.
 
 The `Release Android ARM32 APK` workflow builds the `armeabi-v7a` native
 library with NDK r27c, packages it with Android SDK 35, and runs the ARM32
-framebuffer smoke test under `qemu-arm`. Pushing a `v*` tag creates a GitHub
-release with the APK and its SHA-256 checksum; `workflow_dispatch` builds an
-artifact without publishing a release.
+framebuffer smoke test under `qemu-arm`. Pushing a tag creates a GitHub release
+with the APK and its SHA-256 checksum. You can also select a tag in
+`workflow_dispatch`'s `release_tag` input to attach the APK to that tag's
+release; leaving it empty creates an Actions artifact only.
 
 The resulting `armeabi-v7a` APK has a minimum API level of 21 and can be
 installed on a 32-bit Android 14 device, but it does not target API 34: the
